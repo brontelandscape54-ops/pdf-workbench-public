@@ -8,7 +8,7 @@ A desktop GUI for preparing PDF pages for external OCR, then restoring a searcha
 
 ## Changes in v0.2.0
 
-Reversible per-piece OCR rotation, split-PDF identity metadata, and a separate image perspective-correction tool have been added. Manifest is v2; workspace remains v1. On December 7, 2026, a fresh public candidate installation on macOS passed all 137 automated tests and launched successfully. See [Running the tests](#running-the-tests) for the verification scope.
+Reversible per-piece OCR rotation, split-PDF identity metadata, and a separate image perspective-correction tool have been added. Manifest is v2; workspace remains v1. On December 7, 2026, a fresh public candidate installation on macOS launched successfully and passed all 138 automated tests after the version-display correction. See [Running the tests](#running-the-tests) for the verification scope.
 
 ## What the current GUI does
 
@@ -83,7 +83,7 @@ After the editable installation, install the test dependency with `python3 -m pi
 
 A fresh clone of public candidate commit `4f3211811f27aa00924adb9d67793d74a04d6253` was installed in a separate virtual environment. Python 3.10 (ARM64; patch version not recorded), PyMuPDF 1.28.2, Pillow 12.3.0, PySide6 6.12.1 and pytest 8.4.2 produced **137 passed, 5 warnings in 6.77s** with `python -m pytest -q`. The warnings were SWIG-related deprecations. GUI launch, opening a PDF, four-region splitting, and the presence of the OCR rotation selector were observed. The fitz deprecation warning and a macOS input-method message did not prevent GUI display.
 
-This record is based on the user's terminal output and screenshot. A complete external-OCR round trip with rotation and restoration in this new public environment, the bundle-update confirmation, perspective image export and native trackpad gestures have not yet been manually verified in this environment. Windows validation of the new features is also pending. The source-document screenshot is not distributed. The GUI title and package version constant were corrected after the test; these changes require a separate recheck.
+This record is based on the user's terminal output and screenshot. A complete external-OCR round trip with rotation and restoration in this new public environment, the bundle-update confirmation, perspective image export and native trackpad gestures have not yet been manually verified in this environment. Windows validation of the new features is also pending. The source-document screenshot is not distributed. After correcting the GUI title and package version constant and adding one regression test, the existing validation checkout was fast-forwarded to commit `672b8acf257bc180c15147ce3472bf8f4330d462` on the same day. The full suite reported **138 passed, 5 warnings in 2.07s**, and a subsequent screenshot confirmed the title `PDF Workbench v0.2.0`. No dependency reinstall was performed. This recheck did not add a manual external-OCR round trip or image-export verification.
 
 ### Previous v0.1.0 validation (September 2026)
 
