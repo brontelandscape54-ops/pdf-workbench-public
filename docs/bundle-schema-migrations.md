@@ -1,10 +1,11 @@
 # OCR Bundle 保存形式とマイグレーション方針
 
-## 互換性の基準（2026-09）
+## 互換性の基準と現行形式（2026-11）
 
-OCR Bundleの `manifest.json` は `format: "pdf-workbench-ocr-bundle"`,
-`version: 1`、作業再開用の `workspace.json` は
-`format: "pdf-workbench-workspace"`, `version: 1` を既存の基準とする。
+OCR Bundleの `manifest.json` は `format: "pdf-workbench-ocr-bundle"`、
+旧形式が `version: 1`、現在の書き出し形式が **`version: 2`** である。
+作業再開用の `workspace.json` は `format: "pdf-workbench-workspace"`、
+引き続き **`version: 1`** である。
 アプリのバージョンや編集UIの変更だけでは、保存形式の番号を上げない。
 
 両JSONは別々にバージョン管理する。manifestはOCR結果の再配置を担い、
@@ -29,6 +30,27 @@ manifest v1の定義自体の変更ではない。
 `core/workspace.py:settings_from_manifest` はこの変換を経て編集用設定を返す。
 一方、OCR復元は保存済みmanifestの `pieces` をそのまま読み取る。
 既存Bundleに保存されたOCR出力との対応を読み込み時に書き換えない。
+
+## manifest v1 → v2：OCR用コマの回転情報
+
+2026年11月、Custom領域ごとに `0`、`90`、`180`、`270` 度の回転を指定し、
+外部OCR向けに書き出せるようにしたため、manifestのみversion 2へ移行した。
+`pieces[]` の各要素に `rotation_degrees`（時計回りの角度）を保存する。
+Custom分割木の末端領域にも同フィールドを保存し、作業再開時に回転を復元する。
+`workspace.json` 自体の形式変更は不要なのでversion 1のままである。
+
+manifest v1を読み込む場合、`pieces[]` の回転指定が存在しない箇所は
+`0` 度として扱う。Custom分割木の旧leafも同様に `0` 度を既定とする。
+移行はメモリ上のコピーに対して実行し、元のmanifestを書き換えない。
+回転を記録したコマはOCR向けPDFで向きを変え、復元時には記録済みの角度と
+所有領域（ownership）の座標変換を使って元の配置へ戻す。
+外部OCR側で追加のページ回転、トリミング、順序変更を行うケースは対象外である。
+
+## manifest v2の任意フィールド：分割PDFの同一性
+
+新規書き出しでは `split_pdf` に分割PDFの `filename`（ベース名）、`sha256`、`size_bytes`、`page_count` を記録する。既存のv1・v2にはこのフィールドがなくてもよく、欠落は入力の一致を示すものではない。OCRジョブ側で記録した入力PDFのSHA-256と比較するための情報であり、OCR結果PDFそのものとのハッシュ一致を求めるものではない。復元時にOCR後のページ順を自動検証する機能ではない。
+
+新規書き出しでは元PDFのハッシュとサイズを処理前後に照合し、同梱する場合は原本コピーも照合する。既存Bundleを更新すると分割PDFとmanifestは置き換わる。旧OCR結果の再現に必要な組は更新前に別途保全する。自動世代管理は行わない。
 
 ## 今後保存形式を変更するときの手順
 

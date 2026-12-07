@@ -6,12 +6,17 @@ For an illustrated walkthrough and a two-page sample PDF, see the [Japanese quic
 
 A desktop GUI for preparing PDF pages for external OCR, then restoring a searchable OCR-result PDF to the source page layout. PDF Workbench handles the **split / restore** steps, not OCR itself.
 
+## Update candidate
+
+The v0.2.0 candidate adds reversible per-piece OCR rotation, split-PDF identity metadata, and a separate image perspective-correction tool. The September 2026 field-test records below refer to the previous public edition; this candidate requires fresh independent testing before merging into public main.
+
 ## What the current GUI does
 
 - Open a PDF, browse page thumbnails, and configure each page independently.
 - With the central preview focused, press **⌘A** (Ctrl+A on Windows/Linux) to select all regions on the displayed page. Press Esc to collapse a multi-region selection; selecting alone does not change the layout.
 - Start new pages with **Custom split / one region**. Split a selected region horizontally or vertically, drag a red divider, delete a divider or merge eligible rectangular selections, and adjust the OCR output order.
 - Use **頁全体を4分割** and **分割なし（1領域）** as quick presets; continue editing the resulting Custom layout. The old standalone `No split`, `Horizontal 2 split`, and `4 split` editor modes are no longer shown.
+- Set OCR-only rotation (0°, 90° clockwise, 180°, or 90° counterclockwise) on selected pieces. The rotation is recorded and reversed during restoration. Orange indicators and angle labels identify rotated pieces without changing the original PDF.
 - Manually apply the current layout to specified pages, selected thumbnails, or all pages. A page lock excludes other pages from bulk replacement without preventing direct edits on the currently displayed page.
 - Select multiple thumbnails with ⌘-click / Shift-click. After a manual edit is completed in the central preview, its resulting layout is copied to the selected, unlocked pages **when the displayed page is also selected**. Merely selecting thumbnails or navigating does not change layouts. A grouped manual change can be undone/redone together.
 - Use the separate **自動分割** tab to look for whitespace divisions in the selected region, current page, specified page range, or selected pages. Automatic batch processing analyzes each target page separately rather than copying the preview layout. Sensitivity, maximum regions, and optional balancing are adjustable; manual inspection and correction remain important.
@@ -114,17 +119,21 @@ The Bundle contains the split PDF for external OCR and the geometry/ordering met
 
 **To resume editing:** choose **Open OCR Bundle…** and select the Bundle directory. The application uses the original PDF (or its optional embedded copy) to display the pages and checks candidate source files against the recorded SHA-256. If the source was moved, it prompts for a file. A Bundle made before `workspace.json` was introduced can still supply layouts through its manifest, but does not restore the missing session details.
 
-**To update a Bundle:** after editing, choose **Export for OCR…** and select the same parent folder. If the named Bundle already exists, confirm the update. Workbench-generated files are replaced with the current split PDF and metadata; additional files, such as independently saved OCR results or notes, are carried forward. **An OCR result produced from an earlier split PDF may no longer match the updated manifest.** If the split layout or output page ordering changed, run OCR again on the newly exported split PDF before restoring.
+**To update a Bundle:** after editing, choose **Export for OCR…** and select the same parent folder. If the named Bundle already exists, confirm the update. Workbench-generated files are replaced with the current split PDF and metadata; additional files, such as independently saved OCR results or notes, are carried forward. **An OCR result produced from an earlier split PDF may no longer match the updated manifest.** If the split layout, rotation, or output page ordering changed, run OCR again on the newly exported split PDF before restoring. The update confirmation defaults to No. Preserve the previous split PDF and manifest separately before replacing them if older OCR jobs depend on that pair. No automatic version archive is created.
 
 **To restore:** run any external OCR tool on the Bundle's `*_split_for_ocr.pdf`, save its result as a searchable PDF without inserting, deleting, or reordering pages, then select **Restore OCR Results…** and provide the Bundle and OCR-result PDF. The original source PDF is not required for this restoration step. PDF Workbench imports the OCR-result PDF page content without intentionally rasterizing it again; searchable text is retained where the external OCR output and clipped regions permit.
 
 ### v1 compatibility and limits
 
-Whole-page uniform scaling, DPI changes, recompression, and grayscale conversion can work if each split page's normalized geometry is preserved. Restoration **does not support** OCR tools that crop page boundaries, add unequal margins, rotate pages, apply arbitrary deskew/affine transformations, or change page count or order.
+Whole-page uniform scaling, DPI changes, recompression, and grayscale conversion can work if each split page's normalized geometry is preserved. Rotation specified in Workbench is recorded and reversed. Restoration **does not support** additional unrecorded rotations by external OCR tools, cropping, unequal margins, arbitrary deskew/affine transformations, or changes to page count or order.
 
 Overlap can reduce clipped characters during OCR, but restoration keeps only the non-overlapping ownership area of each region. OCR text spanning a boundary may therefore be cut; position split lines in whitespace where practical.
 
-The `manifest.json` and `workspace.json` are **independently versioned**, and both currently use version 1. Historic fixed-mode layouts remain readable and are converted to editable Custom layouts in memory; simply opening an older Bundle does not rewrite its manifest. See [docs/bundle-schema-migrations.md](docs/bundle-schema-migrations.md).
+The `manifest.json` and `workspace.json` are **independently versioned**, with manifest at version 2 and workspace at version 1. Historic v1 manifests migrate in memory with zero rotation. The older public edition cannot read new v2 manifests. Historic fixed-mode layouts remain readable and are converted to editable Custom layouts in memory; simply opening an older Bundle does not rewrite its manifest. See [docs/bundle-schema-migrations.md](docs/bundle-schema-migrations.md).
+
+### Long-term preservation
+
+New exports record the split PDF basename, SHA-256, byte size, and page count in the optional `split_pdf` field. Older Bundles without this field remain readable. Keep the exact split PDF and manifest together; compare the hash with the OCR job's recorded input hash, not the derivative OCR-result PDF. This does not automatically validate OCR-result page order.
 
 **Before sharing a Bundle**, review its contents: `workspace.json` contains an absolute local path to the original PDF, and an optional embedded `source/original.pdf` contains the source document itself. The manifest is designed not to record the original absolute path.
 
@@ -134,13 +143,17 @@ For a fuller account of the motivations and design choices, see [Development bac
 
 PDF Workbench was developed from the concept of [ocr-pdf-cut-to-four](https://github.com/brontelandscape54-ops/ocr-pdf-cut-to-four), a separate command-line tool for splitting two-column PDFs into four OCR-friendly pages. PDF Workbench adds visual, per-page Custom splitting and reversible placement of the externally OCRed PDF. It is a separate project, not a Git-history continuation of the earlier CLI. No particular OCR engine is required.
 
+## Image perspective correction
+
+From the File menu, open the separate image perspective-correction dialog (画像の台形補正…). Choose four corners and inspect a magnified view or a separate result preview. Export PNG (lossless) or opt-in JPEG (lossy). This does not alter PDF pages or OCR Bundles. See [the Japanese guide](docs/perspective.md).
+
 ## Project structure
 
 - `src/pdf_workbench/core/`: split tree, geometry, page-range parsing, auto-split analysis, Bundle/manifest/workspace handling, and OCR-result restoration. The Core is independent of the GUI.
 - `src/pdf_workbench/gui/`: page preview, thumbnail navigation, manual and automatic editing controls, Bundle update/resume, locking, multi-page editing, and contextual help.
 - `tests/`: automated tests for Core behavior and selected GUI workflows.
 
-This is still a development workbench, not a general-purpose PDF editor. Features such as PDF page deletion, rotation, arbitrary document merging, and embedded OCR execution are not part of the current workflow.
+This is still a development workbench, not a general-purpose PDF editor. Features such as source-PDF page deletion, source-page rotation, arbitrary document merging, and embedded OCR execution are not part of the current workflow.
 
 ## License
 

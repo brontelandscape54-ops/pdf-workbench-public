@@ -49,6 +49,29 @@ def inspect_ocr_pdf(
         document.close()
 
 
+def rotated_ownership_fractions(
+    crop: tuple[int, int, int, int],
+    ownership: tuple[int, int, int, int],
+    degrees: int,
+) -> tuple[float, float, float, float]:
+    """Return ownership clip as normalized coordinates in exported rotated OCR page."""
+    cx0, cy0, cx1, cy1 = crop
+    ox0, oy0, ox1, oy1 = ownership
+    u0 = (ox0 - cx0) / (cx1 - cx0)
+    v0 = (oy0 - cy0) / (cy1 - cy0)
+    u1 = (ox1 - cx0) / (cx1 - cx0)
+    v1 = (oy1 - cy0) / (cy1 - cy0)
+    if degrees == 0:
+        return u0, v0, u1, v1
+    if degrees == 90:
+        return 1 - v1, u0, 1 - v0, u1
+    if degrees == 180:
+        return 1 - u1, 1 - v1, 1 - u0, 1 - v0
+    if degrees == 270:
+        return v0, 1 - u1, v1, 1 - u0
+    raise ValueError("invalid OCR piece rotation")
+
+
 def restore_ocr_pdf(
     manifest_path_or_bundle: str | Path,
     ocr_pdf: str | Path,
@@ -94,10 +117,13 @@ def restore_ocr_pdf(
                 crop_x0, crop_y0, crop_x1, crop_y1 = piece["crop_box_px"]
                 own_x0, own_y0, own_x1, own_y1 = piece["ownership_box_px"]
 
-                fraction_x0 = (own_x0 - crop_x0) / (crop_x1 - crop_x0)
-                fraction_y0 = (own_y0 - crop_y0) / (crop_y1 - crop_y0)
-                fraction_x1 = (own_x1 - crop_x0) / (crop_x1 - crop_x0)
-                fraction_y1 = (own_y1 - crop_y0) / (crop_y1 - crop_y0)
+                degrees = piece.get("rotation_degrees", 0)
+                fraction_x0, fraction_y0, fraction_x1, fraction_y1 = (
+                    rotated_ownership_fractions(
+                        (crop_x0, crop_y0, crop_x1, crop_y1),
+                        (own_x0, own_y0, own_x1, own_y1), degrees
+                    )
+                )
 
                 ocr_page_number = piece["output_page"] - 1
                 source_page = ocr_doc[ocr_page_number]
@@ -121,6 +147,7 @@ def restore_ocr_pdf(
                     ocr_doc,
                     ocr_page_number,
                     clip=clip,
+                    rotate=degrees,
                     keep_proportion=False,
                     overlay=True,
                 )

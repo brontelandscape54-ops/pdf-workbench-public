@@ -49,6 +49,7 @@ class CustomSplitNode:
     ratio: float = 0.5
     first: CustomSplitNode | None = None
     second: CustomSplitNode | None = None
+    rotation_degrees: int = 0  # clockwise in exported OCR image
 
     @property
     def is_leaf(self) -> bool:
@@ -56,7 +57,10 @@ class CustomSplitNode:
 
     def normalized(self) -> "CustomSplitNode":
         if self.direction is None:
-            return CustomSplitNode()
+            angle = self.rotation_degrees
+            if isinstance(angle, bool) or not isinstance(angle, int) or angle not in (0, 90, 180, 270):
+                raise ValueError("OCR piece rotation must be 0, 90, 180 or 270 degrees")
+            return CustomSplitNode(rotation_degrees=angle)
         direction = coerce_custom_split_direction(self.direction)
         if self.first is None or self.second is None:
             raise ValueError("custom split node must have two children")
@@ -73,11 +77,12 @@ class CustomSplitNode:
             ratio=self.ratio,
             first=self.first.clone() if self.first is not None else None,
             second=self.second.clone() if self.second is not None else None,
+            rotation_degrees=self.rotation_degrees,
         )
 
     def to_dict(self) -> dict[str, Any]:
         if self.direction is None:
-            return {"type": "leaf"}
+            return {"type": "leaf", "rotation_degrees": self.rotation_degrees}
         assert self.first is not None and self.second is not None
         direction = coerce_custom_split_direction(self.direction)
         return {
@@ -111,16 +116,20 @@ def split_custom_leaf(
     node = custom_node_at_path(root, path)
     if not node.is_leaf:
         raise ValueError("selected custom node is already split")
+    inherited_rotation = node.rotation_degrees
     node.direction = coerce_custom_split_direction(direction)
     node.ratio = min(0.999, max(0.001, float(ratio)))
-    node.first = CustomSplitNode()
-    node.second = CustomSplitNode()
+    node.rotation_degrees = 0
+    node.first = CustomSplitNode(rotation_degrees=inherited_rotation)
+    node.second = CustomSplitNode(rotation_degrees=inherited_rotation)
 
 
 def collapse_custom_split(root: CustomSplitNode, path: CustomPath) -> None:
     node = custom_node_at_path(root, path)
     if node.is_leaf:
         raise ValueError("selected custom node is not a split line")
+    descendants = [custom_node_at_path(node, path).rotation_degrees for path in custom_leaf_paths(node)]
+    node.rotation_degrees = descendants[0] if len(set(descendants)) == 1 else 0
     node.direction = None
     node.ratio = 0.5
     node.first = None
@@ -342,7 +351,20 @@ def merge_custom_leaves(
         rect for path, rect in leaf_rects.items() if path not in selected
     ]
     new_rects = remaining + [merged]
+    original_rotations = [
+        (rect, custom_node_at_path(root, path).rotation_degrees)
+        for path, rect in leaf_rects.items() if path not in selected
+    ]
+    merged_rotations = {custom_node_at_path(root, path).rotation_degrees for path in selected}
+    original_rotations.append((merged, next(iter(merged_rotations)) if len(merged_rotations) == 1 else 0))
     rebuilt = _build_custom_tree_from_rects(new_rects, (0.0, 0.0, 1.0, 1.0))
+    for path, rect in custom_leaf_rects(rebuilt).items():
+        matches = [angle for old_rect, angle in original_rotations
+                   if all(abs(a - b) < 1e-8 for a, b in zip(rect, old_rect))]
+        if len(matches) != 1:
+            raise ValueError("could not preserve OCR rotation after merging regions")
+        custom_node_at_path(rebuilt, path).rotation_degrees = matches[0]
+    root.rotation_degrees = rebuilt.rotation_degrees
     root.direction = rebuilt.direction
     root.ratio = rebuilt.ratio
     root.first = rebuilt.first

@@ -6,9 +6,10 @@ import shutil
 from typing import Sequence
 
 import fitz
+from PIL import Image
 
 from .geometry import split_regions
-from .models import PageSplitSettings, SplitMode
+from .models import PageSplitSettings, SplitMode, custom_node_at_path
 from .ocr_manifest import FORMAT_NAME, FORMAT_VERSION, sha256_file, write_manifest
 from .pdf_engine import (
     ProgressCallback,
@@ -16,6 +17,19 @@ from .pdf_engine import (
     prepare_image,
     render_page_to_image,
 )
+
+
+def rotate_piece_image(image: Image.Image, degrees: int) -> Image.Image:
+    """Rotate OCR input clockwise, without losing pixels or expanding borders."""
+    operation = {
+        0: None,
+        90: Image.Transpose.ROTATE_270,
+        180: Image.Transpose.ROTATE_180,
+        270: Image.Transpose.ROTATE_90,
+    }.get(degrees)
+    if degrees not in (0, 90, 180, 270):
+        raise ValueError("invalid OCR piece rotation")
+    return image if operation is None else image.transpose(operation)
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,9 +44,11 @@ class BundleExportResult:
 README_TEXT = """PDF Workbench OCR bundle
 
 OCR the *_split_for_ocr.pdf file with any OCR application.
+Keep the actual split PDF and its manifest together for long-term preservation.
+Updating a bundle replaces its generated split PDF and manifest; preserve the old pair separately first if needed.
 Keep the page count and page order unchanged.
 Save the OCR result as a searchable PDF.
-Do not crop, rotate, reorder, insert, or delete pages before restoring.
+Do not crop, apply any additional rotation, reorder, insert, or delete pages before restoring.
 """
 
 
@@ -101,6 +117,8 @@ def export_ocr_bundle(
         shutil.rmtree(temp_dir)
     temp_dir.mkdir(parents=True)
 
+    source_size = source_path.stat().st_size
+    source_hash = sha256_file(source_path)
     source_doc = fitz.open(str(source_path))
     output_doc = fitz.open()
     output_count = 0
@@ -142,6 +160,11 @@ def export_ocr_bundle(
 
             for region in regions:
                 cropped = prepare_image(image.crop(region.crop_box), grayscale)
+                degrees = (
+                    custom_node_at_path(settings.custom_root, region.custom_path).rotation_degrees
+                    if region.custom_path is not None else 0
+                )
+                cropped = rotate_piece_image(cropped, degrees)
                 add_image_page(output_doc, cropped, dpi, quality)
                 output_count += 1
                 pieces.append(
@@ -150,6 +173,7 @@ def export_ocr_bundle(
                         "output_page": output_count,
                         "source_page": page_index + 1,
                         "piece_name": region.name,
+                        "rotation_degrees": degrees,
                         "crop_box_px": list(region.crop_box),
                         "ownership_box_px": list(region.ownership_box),
                     }
@@ -168,16 +192,27 @@ def export_ocr_bundle(
             source_dir.mkdir()
             shutil.copy2(source_path, source_dir / "original.pdf")
             embedded_source = "source/original.pdf"
+            if (source_dir / "original.pdf").stat().st_size != source_size or sha256_file(source_dir / "original.pdf") != source_hash:
+                raise ValueError("embedded source differs from original input")
+
+        if source_path.stat().st_size != source_size or sha256_file(source_path) != source_hash:
+            raise ValueError("source PDF changed during bundle export")
 
         manifest: dict[str, object] = {
             "format": FORMAT_NAME,
             "version": FORMAT_VERSION,
             "source": {
                 "filename": source_path.name,
-                "sha256": sha256_file(source_path),
-                "size_bytes": source_path.stat().st_size,
+                "sha256": source_hash,
+                "size_bytes": source_size,
                 "page_count": len(source_doc),
                 "embedded_source": embedded_source,
+            },
+            "split_pdf": {
+                "filename": split_name,
+                "sha256": sha256_file(split_path),
+                "size_bytes": split_path.stat().st_size,
+                "page_count": output_count,
             },
             "export": {
                 "dpi": dpi,

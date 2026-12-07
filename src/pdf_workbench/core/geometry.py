@@ -21,6 +21,7 @@ class SplitRegion:
     name: str
     crop_box: Box
     ownership_box: Box
+    custom_path: CustomPath | None = None
 
 
 def _clamp_split(value: int, minimum: int, maximum: int) -> int:
@@ -91,6 +92,7 @@ def split_regions(width: int, height: int, settings: PageSplitSettings) -> list[
                 name=f"custom_{index:03d}",
                 crop_box=_expand_box(ownership_by_path[path], overlap, width, height),
                 ownership_box=ownership_by_path[path],
+                custom_path=path,
             )
             for index, path in enumerate(order, start=1)
         ]

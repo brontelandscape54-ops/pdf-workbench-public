@@ -45,6 +45,7 @@ def minimal_manifest() -> dict[str, object]:
                 "output_page": 1,
                 "source_page": 1,
                 "piece_name": "full",
+                "rotation_degrees": 0,
                 "crop_box_px": [0, 0, 1000, 2000],
                 "ownership_box_px": [0, 0, 1000, 2000],
             }
@@ -84,3 +85,18 @@ def test_sha256_file(tmp_path: Path) -> None:
     path = tmp_path / "x.bin"
     path.write_bytes(b"abc")
     assert sha256_file(path) == hashlib.sha256(b"abc").hexdigest()
+
+
+def test_optional_split_pdf_identity() -> None:
+    data = minimal_manifest()
+    validate_manifest(data)
+    data["split_pdf"] = {"filename": "split.pdf", "sha256": "a" * 64,
+                         "size_bytes": 12, "page_count": 1}
+    validate_manifest(data)
+    for key, bad in (("filename", "../split.pdf"), ("filename", "a\\b.pdf"),
+                     ("sha256", "x" * 64), ("size_bytes", True), ("page_count", 2)):
+        old = data["split_pdf"][key]
+        data["split_pdf"][key] = bad
+        with pytest.raises(ValueError, match="split_pdf"):
+            validate_manifest(data)
+        data["split_pdf"][key] = old

@@ -28,6 +28,10 @@ PDF WorkbenchでPDFの分割設定を作り、**外部OCRに渡すPDFを書き�
 
 この設定では、1ページ目の4領域と2ページ目の1領域を合わせて、OCR用PDFは**5ページ**になる想定です。
 
+### OCR用コマの回転（任意）
+
+横倒しの表などはコマを選択して「選択コマのOCR用回転」を指定します。回転指定はオレンジ色と角度で確認できます。外部OCRでは書き出された向きを維持し、Workbenchの復元処理で元の位置と向きに戻します。掲載の旧画面にはこの新しい操作欄は写っていません。
+
 ## 4. OCR Bundleを書き出す
 
 右側の「手動・出力」タブを下へスクロールして **Export** の設定を確認し、**Export for OCR…** を押して保存先を指定します。OCR Bundle（フォルダ）が作成されます。次は、そのフォルダをFinderで開いた画面です。
@@ -35,6 +39,8 @@ PDF WorkbenchでPDFの分割設定を作り、**外部OCRに渡すPDFを書き�
 ![作成されたOCR Bundle内のファイル一覧](images/03-ocr-bundle-folder.jpg)
 
 主な内容は `*_split_for_ocr.pdf`（外部OCRへ渡すPDF）、`manifest.json`（各領域の対応と復元情報）、`workspace.json`（編集の再開に使う情報）、`README.txt`（簡単な案内）です。設定によっては元PDFのコピーが `source/original.pdf` として追加されます。
+
+新規Bundleではmanifest v2に分割PDFのSHA-256・サイズ・ページ数が記録されます。古いOCR結果を保全したい場合は、更新前の分割PDFとmanifestを一緒に別途保存してください。
 
 **まず `*_split_for_ocr.pdf` をPDFビューアで開き、実際に5ページあり、各領域の並びと切り取り位置が適切かを確認**してください。分割が意図と異なる場合は、Workbenchに戻って位置・順番を修正してから書き出し直します。
 
