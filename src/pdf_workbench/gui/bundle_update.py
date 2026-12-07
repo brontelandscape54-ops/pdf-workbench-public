@@ -44,10 +44,12 @@ def install_bundle_update(window) -> None:
                 "既存OCR Bundleを更新",
                 f"同名のOCR Bundleがすでにあります。\n\n{bundle_dir}\n\n"
                 "現在の分割設定・manifest.json・workspace.json・OCR用分割PDFを更新します。\n"
-                "PDF Workbenchが生成したものではない追加ファイル（OCR済みPDFなど）は保持します。\n\n"
+                "PDF Workbenchが生成したものではない追加ファイル（OCR済みPDFなど）は保持します。\n"
+                "ただし、以前の分割PDFとmanifestは置き換わり、以前のOCR結果との対応を失う場合があります。\n"
+                "以前の分割PDFとmanifestを長期保存する場合は、更新前に別途保全してください。\n\n"
                 "このBundleを更新しますか？",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.Yes,
+                QMessageBox.StandardButton.No,
             )
             if answer != QMessageBox.StandardButton.Yes:
                 return

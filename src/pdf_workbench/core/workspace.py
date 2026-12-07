@@ -26,7 +26,10 @@ WORKSPACE_MIGRATIONS = {}
 def custom_node_from_dict(data: dict[str, Any]) -> CustomSplitNode:
     node_type = data.get("type")
     if node_type == "leaf":
-        return CustomSplitNode()
+        degrees = data.get("rotation_degrees", 0)
+        if isinstance(degrees, bool) or not isinstance(degrees, int) or degrees not in (0, 90, 180, 270):
+            raise ValueError("invalid OCR piece rotation in custom layout")
+        return CustomSplitNode(rotation_degrees=degrees)
     if node_type != "split":
         raise ValueError("invalid custom split node type")
 

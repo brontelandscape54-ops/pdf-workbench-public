@@ -119,6 +119,7 @@ class _CustomRegionItem(QGraphicsRectItem):
         path: CustomPath,
         selected: bool,
         reorder_clicked: bool,
+        rotation_degrees: int,
         on_selected: Callable[[CustomPath, bool], None],
     ) -> None:
         super().__init__(rect)
@@ -133,6 +134,10 @@ class _CustomRegionItem(QGraphicsRectItem):
         elif selected:
             self.setPen(_cosmetic_pen(QColor(0, 110, 255), 4))
             self.setBrush(QBrush(QColor(0, 120, 255, 70)))
+        elif rotation_degrees:
+            # A warm tint denotes an OCR-only rotation, not selection.
+            self.setPen(_cosmetic_pen(QColor(190, 113, 0), 3))
+            self.setBrush(QBrush(QColor(255, 174, 34, 48)))
         else:
             self.setPen(
                 _cosmetic_pen(QColor(0, 120, 255, 150), 2, Qt.PenStyle.DashLine)
@@ -502,6 +507,7 @@ class PageView(QGraphicsView):
                 path,
                 path in self._selected_custom_paths,
                 path in self._reorder_clicked,
+                node.rotation_degrees,
                 self._select_custom_path,
             )
             self._scene.addItem(region)
@@ -525,6 +531,23 @@ class PageView(QGraphicsView):
             )
             self._scene.addItem(label)
             self._custom_items.append(label)
+
+            if node.rotation_degrees:
+                # The angle remains visible even when the piece is selected.
+                marker = QGraphicsSimpleTextItem(f"↻{node.rotation_degrees}°")
+                marker_font = QFont()
+                marker_font.setPointSize(11)
+                marker_font.setBold(True)
+                marker.setFont(marker_font)
+                marker.setBrush(QBrush(QColor(170, 94, 0)))
+                marker.setFlag(
+                    QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations, True
+                )
+                marker.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+                marker.setZValue(16)
+                marker.setPos(bounds.left() + 7, bounds.top() + 5)
+                self._scene.addItem(marker)
+                self._custom_items.append(marker)
             return
 
         if node.direction is None or node.first is None or node.second is None:

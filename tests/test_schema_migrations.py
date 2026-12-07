@@ -76,8 +76,8 @@ def test_migration_must_advance_exactly_one_version() -> None:
         )
 
 
-def test_manifest_and_workspace_keep_independent_v1_baselines() -> None:
-    assert FORMAT_VERSION == 1
+def test_manifest_v2_and_workspace_v1_remain_independently_versioned() -> None:
+    assert FORMAT_VERSION == 2
     assert WORKSPACE_VERSION == 1
     assert FORMAT_NAME != WORKSPACE_FORMAT
 

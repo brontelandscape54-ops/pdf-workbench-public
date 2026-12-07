@@ -6,6 +6,7 @@ import fitz
 from PySide6.QtCore import QItemSelectionModel, QRect, QSize, QSignalBlocker, Qt
 from PySide6.QtGui import (
     QAction,
+    QColor,
     QFont,
     QIcon,
     QImage,
@@ -37,6 +38,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from pdf_workbench import __version__
 from pdf_workbench.core.geometry import split_regions
 from pdf_workbench.core.models import (
     CustomSplitDirection,
@@ -47,6 +49,7 @@ from pdf_workbench.core.models import (
     coerce_four_split_order,
     coerce_split_mode,
     custom_leaf_paths,
+    custom_node_at_path,
     split_custom_leaf,
 )
 from pdf_workbench.core.ocr_bundle import export_ocr_bundle
@@ -64,7 +67,7 @@ class MainWindow(QMainWindow):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("PDF Workbench v0.1")
+        self.setWindowTitle(f"PDF Workbench v{__version__}")
         self.resize(1440, 900)
 
         self.pdf_path: Path | None = None
@@ -491,11 +494,21 @@ class MainWindow(QMainWindow):
         painter = QPainter(image)
         split_pen = QPen(Qt.GlobalColor.red, 3)
         painter.setPen(split_pen)
-        regions = split_regions(pix.width, pix.height, self.page_settings[page_index])
+        settings = self.page_settings[page_index]
+        regions = split_regions(pix.width, pix.height, settings)
         for number, region in enumerate(regions, start=1):
             x0, y0, x1, y1 = region.ownership_box
             width = max(1, x1 - x0 - 1)
             height = max(1, y1 - y0 - 1)
+            degrees = (
+                custom_node_at_path(settings.custom_root, region.custom_path).rotation_degrees
+                if region.custom_path is not None else 0
+            )
+            if degrees:
+                painter.fillRect(QRect(x0, y0, width, height), QColor(255, 174, 34, 48))
+                painter.setPen(QPen(QColor(190, 113, 0), 2))
+            else:
+                painter.setPen(split_pen)
             painter.drawRect(x0, y0, width, height)
 
             font = QFont()
@@ -509,6 +522,17 @@ class MainWindow(QMainWindow):
                 Qt.AlignmentFlag.AlignCenter,
                 str(number),
             )
+            if degrees:
+                marker_font = QFont()
+                marker_font.setPointSize(9)
+                marker_font.setBold(True)
+                painter.setFont(marker_font)
+                painter.setPen(QPen(QColor(170, 94, 0), 1))
+                painter.drawText(
+                    QRect(x0 + 3, y0 + 2, max(1, width - 6), max(1, height - 4)),
+                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
+                    f"↻{degrees}°",
+                )
             painter.setPen(split_pen)
         painter.end()
         return image

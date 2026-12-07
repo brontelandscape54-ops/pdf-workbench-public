@@ -9,11 +9,20 @@ from typing import Any
 from .schema_migrations import SchemaSpec, migrate_document
 
 FORMAT_NAME = "pdf-workbench-ocr-bundle"
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 MANIFEST_SCHEMA = SchemaSpec(FORMAT_NAME, FORMAT_VERSION)
-# On-disk v1 already contains the geometry and source-page mapping needed for
-# OCR restore. Do not bump this independently of a real disk schema change.
-MANIFEST_MIGRATIONS = {}
+
+
+def _manifest_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
+    """Upgrade geometry-only pieces to explicit zero-rotation pieces in memory."""
+    for piece in data.get("pieces", []):
+        if isinstance(piece, dict):
+            piece.setdefault("rotation_degrees", 0)
+    data["version"] = 2
+    return data
+
+
+MANIFEST_MIGRATIONS = {1: _manifest_v1_to_v2}
 
 
 def sha256_file(path: str | Path) -> str:
@@ -60,7 +69,7 @@ def _box(value: Any, label: str) -> tuple[int, int, int, int]:
 
 
 def validate_manifest(data: Mapping[str, Any]) -> None:
-    migrate_document(data, MANIFEST_SCHEMA, MANIFEST_MIGRATIONS)
+    data = migrate_document(data, MANIFEST_SCHEMA, MANIFEST_MIGRATIONS)
 
     source = data.get("source")
     if not isinstance(source, Mapping):
@@ -129,6 +138,24 @@ def validate_manifest(data: Mapping[str, Any]) -> None:
     if not isinstance(pieces, list) or not pieces:
         raise ValueError("pieces must be a non-empty list")
 
+    # Optional additive metadata: historic v1/v2 manifests remain readable.
+    if "split_pdf" in data:
+        split_pdf = data["split_pdf"]
+        if not isinstance(split_pdf, Mapping):
+            raise ValueError("split_pdf must be an object")
+        name = split_pdf.get("filename")
+        if not isinstance(name, str) or not name or "/" in name or "\\" in name or not name.lower().endswith(".pdf"):
+            raise ValueError("split_pdf.filename must be a PDF basename")
+        digest = split_pdf.get("sha256")
+        if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+            raise ValueError("invalid split_pdf.sha256")
+        size = split_pdf.get("size_bytes")
+        if type(size) is not int or size <= 0:
+            raise ValueError("invalid split_pdf.size_bytes")
+        count = split_pdf.get("page_count")
+        if type(count) is not int or count != len(pieces):
+            raise ValueError("split_pdf.page_count must equal number of pieces")
+
     seen_ids: set[str] = set()
     seen_outputs: set[int] = set()
     ownership_by_page: dict[int, list[tuple[int, int, int, int]]] = {
@@ -154,6 +181,9 @@ def validate_manifest(data: Mapping[str, Any]) -> None:
         if not isinstance(source_page, int) or source_page not in pages_by_number:
             raise ValueError("piece source_page is invalid")
 
+        degrees = piece.get("rotation_degrees")
+        if isinstance(degrees, bool) or not isinstance(degrees, int) or degrees not in (0, 90, 180, 270):
+            raise ValueError("invalid piece rotation_degrees")
         crop = _box(piece.get("crop_box_px"), "crop_box_px")
         ownership = _box(piece.get("ownership_box_px"), "ownership_box_px")
         render_width, render_height = pages_by_number[source_page][

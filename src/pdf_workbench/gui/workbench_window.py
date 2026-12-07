@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from PySide6.QtWidgets import QMessageBox, QPushButton
+from PySide6.QtCore import QSignalBlocker
+from PySide6.QtWidgets import QComboBox, QLabel, QMessageBox, QPushButton
 
 from pdf_workbench.core.auto_split import find_best_whitespace_split
 from pdf_workbench.core.models import (
@@ -10,6 +11,8 @@ from pdf_workbench.core.models import (
     SplitMode,
     custom_leaf_rects,
     custom_order_after_split,
+    custom_leaf_paths,
+    custom_node_at_path,
     normalized_custom_order,
     reorder_custom_subset,
     split_custom_leaf,
@@ -42,6 +45,21 @@ class WorkbenchMainWindow(MainWindow):
         self.custom_auto_split_button = QPushButton("選択領域を自動分割…")
         self.custom_auto_split_button.clicked.connect(self.auto_split_selected_custom)
 
+        self.custom_rotation_label = QLabel("選択コマのOCR用回転")
+        self.custom_rotation_combo = QComboBox()
+        self.custom_rotation_combo.addItem("回転なし（0°）", 0)
+        self.custom_rotation_combo.addItem("右90°（時計回り）", 90)
+        self.custom_rotation_combo.addItem("180°", 180)
+        self.custom_rotation_combo.addItem("左90°（反時計回り）", 270)
+        self.custom_rotation_combo.setPlaceholderText("選択コマで角度が混在")
+        self.custom_rotation_combo.setToolTip(
+            "元のページは回転させず、選択したコマをOCR用PDFへ書き出す際に回転します。"
+            "OCR後の復元時には元の向きへ戻します。複数選択時は一括設定します。"
+        )
+        self.custom_rotation_combo.currentIndexChanged.connect(
+            self.set_selected_custom_rotation
+        )
+
         panel = self.custom_reset_button.parentWidget()
         layout = panel.layout() if panel is not None else None
         if layout is not None:
@@ -49,17 +67,25 @@ class WorkbenchMainWindow(MainWindow):
             layout.insertWidget(delete_index, self.custom_auto_split_button)
             reset_index = layout.indexOf(self.custom_reset_button)
             layout.insertWidget(reset_index + 1, self.custom_reorder_button)
+            rotate_index = layout.indexOf(self.custom_reorder_button)
+            layout.insertWidget(rotate_index + 1, self.custom_rotation_label)
+            layout.insertWidget(rotate_index + 2, self.custom_rotation_combo)
 
         self.custom_help.setText(
             self.custom_help.text()
             + "\n『選択領域を自動分割…』は紙面の白い谷から候補線を提案します。"
             + "\n連続番号の領域を複数選択 →『順番を振り直す』→ 希望順にクリック。Escでキャンセル。"
+            + "\n選択コマのOCR用回転は、0°・右90°・180°・左90°から指定できます。"
         )
         is_custom = bool(self.page_settings) and self.page_settings[self.current_page].mode == SplitMode.CUSTOM
         self.custom_reorder_button.setVisible(is_custom)
         self.custom_reorder_button.setEnabled(is_custom)
         self.custom_auto_split_button.setVisible(is_custom)
         self.custom_auto_split_button.setEnabled(is_custom)
+        self.custom_rotation_label.setVisible(is_custom)
+        self.custom_rotation_combo.setVisible(is_custom)
+        self.custom_rotation_combo.setEnabled(is_custom)
+        self._refresh_custom_rotation_control()
 
     def _set_custom_controls_visible(self, visible: bool) -> None:
         super()._set_custom_controls_visible(visible)
@@ -67,6 +93,9 @@ class WorkbenchMainWindow(MainWindow):
             self.custom_reorder_button.setVisible(visible)
         if hasattr(self, "custom_auto_split_button"):
             self.custom_auto_split_button.setVisible(visible)
+        if hasattr(self, "custom_rotation_combo"):
+            self.custom_rotation_label.setVisible(visible)
+            self.custom_rotation_combo.setVisible(visible)
 
     def _set_controls_enabled(self, enabled: bool) -> None:
         super()._set_controls_enabled(enabled)
@@ -74,6 +103,72 @@ class WorkbenchMainWindow(MainWindow):
             self.custom_reorder_button.setEnabled(enabled)
         if hasattr(self, "custom_auto_split_button"):
             self.custom_auto_split_button.setEnabled(enabled)
+        if hasattr(self, "custom_rotation_combo"):
+            self.custom_rotation_combo.setEnabled(enabled)
+
+    def _refresh_custom_rotation_control(self) -> None:
+        """Display the selected piece angle without changing the saved value."""
+        if not hasattr(self, "custom_rotation_combo"):
+            return
+        if not self.page_settings:
+            self.custom_rotation_combo.setEnabled(False)
+            return
+        settings = self.page_settings[self.current_page]
+        editable = (
+            settings.mode == SplitMode.CUSTOM
+            and not self.page_view.is_reordering_custom
+        )
+        valid_paths = set(custom_leaf_paths(settings.custom_root)) if editable else set()
+        paths = self.page_view.selected_custom_paths & valid_paths
+        angles = {
+            custom_node_at_path(settings.custom_root, path).rotation_degrees
+            for path in paths
+        }
+        blocker = QSignalBlocker(self.custom_rotation_combo)
+        try:
+            if len(angles) == 1:
+                self.custom_rotation_combo.setCurrentIndex(
+                    self.custom_rotation_combo.findData(next(iter(angles)))
+                )
+            else:
+                self.custom_rotation_combo.setCurrentIndex(-1)
+        finally:
+            del blocker
+        self.custom_rotation_combo.setEnabled(editable and bool(paths))
+
+    def set_selected_custom_rotation(self, index: int) -> None:
+        """Apply one absolute OCR rotation to all selected leaf regions."""
+        if not self.page_settings or self.page_view.is_reordering_custom:
+            return
+        settings = self.page_settings[self.current_page]
+        if settings.mode != SplitMode.CUSTOM or index < 0:
+            return
+        degrees = self.custom_rotation_combo.itemData(index)
+        if degrees not in (0, 90, 180, 270):
+            return
+        selected = self.page_view.selected_custom_paths
+        valid = set(custom_leaf_paths(settings.custom_root))
+        if not selected or not selected.issubset(valid):
+            return
+        if all(
+            custom_node_at_path(settings.custom_root, path).rotation_degrees == degrees
+            for path in selected
+        ):
+            return
+        snapshot = (self.current_page, self._clone_all_settings())
+        self._history_selection_override = self._capture_custom_selection()
+        for path in selected:
+            custom_node_at_path(settings.custom_root, path).rotation_degrees = degrees
+        sync = getattr(self, "_sync_selected_page_layout", None)
+        if callable(sync):
+            sync()
+        self._record_undo_snapshot(snapshot)
+        self.page_view.set_settings(settings)
+        self._refresh_custom_selection_label()
+        self._refresh_thumbnail(self.current_page)
+        self.statusBar().showMessage(
+            f"選択した{len(selected)}コマのOCR用回転を{degrees}°に設定しました"
+        )
 
     def _capture_custom_selection(self) -> SelectionState:
         return (
@@ -188,6 +283,7 @@ class WorkbenchMainWindow(MainWindow):
         if not self.page_settings:
             return
         settings = self.page_settings[self.current_page]
+        self._refresh_custom_rotation_control()
         if settings.mode != SplitMode.CUSTOM:
             return
         order = normalized_custom_order(settings.custom_root, settings.custom_order)
@@ -371,6 +467,7 @@ class WorkbenchMainWindow(MainWindow):
             self._capture_custom_selection(),
         )
         if self.page_view.begin_custom_reorder(selected):
+            self._refresh_custom_rotation_control()
             first_number = positions[0] + 1
             last_number = positions[-1] + 1
             self.custom_selected_label.setText(

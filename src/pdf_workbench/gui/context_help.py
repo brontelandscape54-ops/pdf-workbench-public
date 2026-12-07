@@ -4,6 +4,7 @@ from types import MethodType
 
 from PySide6.QtWidgets import (
     QBoxLayout,
+    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -26,13 +27,13 @@ def _find_layout_containing(layout, widget: QWidget):
     return None
 
 
-def _wrap_button_with_help(root: QWidget, button: QPushButton, text: str) -> None:
-    if getattr(button, "_context_help_installed", False):
+def _wrap_widget_with_help(root: QWidget, widget: QWidget, text: str) -> None:
+    if getattr(widget, "_context_help_installed", False):
         return
     root_layout = root.layout()
     if root_layout is None:
         return
-    found = _find_layout_containing(root_layout, button)
+    found = _find_layout_containing(root_layout, widget)
     if found is None:
         return
     layout, index = found
@@ -42,7 +43,7 @@ def _wrap_button_with_help(root: QWidget, button: QPushButton, text: str) -> Non
     # isVisible() is false while an ancestor/window has not yet been shown, so
     # using it here can accidentally hide ordinary buttons forever. Preserve
     # only the button's *explicit* hidden state instead.
-    was_explicitly_hidden = button.isHidden()
+    was_explicitly_hidden = widget.isHidden()
 
     layout.takeAt(index)
     wrapper = QWidget(root)
@@ -54,13 +55,12 @@ def _wrap_button_with_help(root: QWidget, button: QPushButton, text: str) -> Non
     row = QHBoxLayout()
     row.setContentsMargins(0, 0, 0, 0)
     row.setSpacing(5)
-    row.addWidget(button, 1)
-
     help_button = QPushButton("?")
     help_button.setCheckable(True)
     help_button.setFixedSize(24, 24)
     help_button.setToolTip("この操作の説明を表示 / 非表示")
     row.addWidget(help_button, 0)
+    row.addWidget(widget, 1)
     outer.addLayout(row)
 
     help_label = QLabel(text)
@@ -76,10 +76,14 @@ def _wrap_button_with_help(root: QWidget, button: QPushButton, text: str) -> Non
     help_button.toggled.connect(help_label.setVisible)
     layout.insertWidget(index, wrapper)
 
-    button._context_help_installed = True  # type: ignore[attr-defined]
-    button._context_help_wrapper = wrapper  # type: ignore[attr-defined]
-    button._context_help_button = help_button  # type: ignore[attr-defined]
+    widget._context_help_installed = True  # type: ignore[attr-defined]
+    widget._context_help_wrapper = wrapper  # type: ignore[attr-defined]
+    widget._context_help_button = help_button  # type: ignore[attr-defined]
     wrapper.setVisible(not was_explicitly_hidden)
+
+
+def _wrap_button_with_help(root: QWidget, button: QPushButton, text: str) -> None:
+    _wrap_widget_with_help(root, button, text)
 
 
 def _button_by_text(root: QWidget, text: str) -> QPushButton | None:
@@ -89,8 +93,8 @@ def _button_by_text(root: QWidget, text: str) -> QPushButton | None:
     return None
 
 
-def _set_help_wrapper_visible(button: QPushButton | None, visible: bool) -> None:
-    if not isinstance(button, QPushButton):
+def _set_help_wrapper_visible(button: QWidget | None, visible: bool) -> None:
+    if not isinstance(button, QWidget):
         return
     wrapper = getattr(button, "_context_help_wrapper", None)
     if isinstance(wrapper, QWidget):
@@ -172,6 +176,20 @@ def install_context_help(window) -> None:
             if isinstance(button, QPushButton):
                 _wrap_button_with_help(manual_panel, button, text)
 
+        rotation_combo = getattr(window, "custom_rotation_combo", None)
+        if isinstance(rotation_combo, QComboBox):
+            _wrap_widget_with_help(
+                manual_panel,
+                rotation_combo,
+                "選択中のコマを外部OCR用PDFへ書き出す際の向きを指定します。"
+                "元PDFや中央プレビューの原稿画像そのものは回転しません。"
+                "回転なし（0°）・右90°・180°・左90°を選べます。"
+                "複数コマの選択中はまとめて変更でき、角度が異なる場合は選択欄が空欄になります。"
+                "回転指定のあるコマは、中央プレビューと左サムネイルでオレンジ色に表示します。"
+                "外部OCR後はRestore OCR Results…で元の向き・位置へ復元します。"
+                "OCR用PDFのページ数・順序は変えず、書き出し後に別の回転を加えないでください。",
+            )
+
     auto_panel = getattr(window, "auto_split_tab", None)
     if isinstance(auto_panel, QWidget):
         auto_help: list[tuple[QPushButton | None, str]] = [
@@ -206,6 +224,7 @@ def install_context_help(window) -> None:
         getattr(window, "custom_delete_button", None),
         getattr(window, "custom_reset_button", None),
         getattr(window, "custom_reorder_button", None),
+        getattr(window, "custom_rotation_combo", None),
     ]
 
     def set_custom_controls_visible(self, visible: bool) -> None:
