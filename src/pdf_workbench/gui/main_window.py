@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from pdf_workbench import __version__
 from pdf_workbench.core.geometry import split_regions
 from pdf_workbench.core.models import (
     CustomSplitDirection,
@@ -66,7 +67,7 @@ class MainWindow(QMainWindow):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("PDF Workbench v0.1")
+        self.setWindowTitle(f"PDF Workbench v{__version__}")
         self.resize(1440, 900)
 
         self.pdf_path: Path | None = None

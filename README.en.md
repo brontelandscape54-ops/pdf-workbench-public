@@ -6,9 +6,9 @@ For an illustrated walkthrough and a two-page sample PDF, see the [Japanese quic
 
 A desktop GUI for preparing PDF pages for external OCR, then restoring a searchable OCR-result PDF to the source page layout. PDF Workbench handles the **split / restore** steps, not OCR itself.
 
-## Update candidate
+## Changes in v0.2.0
 
-The v0.2.0 candidate adds reversible per-piece OCR rotation, split-PDF identity metadata, and a separate image perspective-correction tool. The September 2026 field-test records below refer to the previous public edition; this candidate requires fresh independent testing before merging into public main.
+Reversible per-piece OCR rotation, split-PDF identity metadata, and a separate image perspective-correction tool have been added. Manifest is v2; workspace remains v1. On December 7, 2026, a fresh public candidate installation on macOS passed all 137 automated tests and launched successfully. See [Running the tests](#running-the-tests) for the verification scope.
 
 ## What the current GUI does
 
@@ -28,7 +28,7 @@ The original PDF is not modified by opening, editing, or exporting it.
 
 Python 3.10 or later, Git, and compatible versions of PyMuPDF, Pillow, and PySide6 are required.
 
-**Verified: macOS (Apple Silicon) and Windows 10 x64 (Boot Camp). Linux has not been tested.** On September 26, 2026, the Windows PowerShell setup below was exercised with Python 3.13.15, including installation, GUI launch, major split/Bundle operations, restoration, and the automated test suite. Windows 11, Windows ARM64, x64-on-ARM emulation, and Linux remain unverified. The application is distributed as Python source, not as a double-clickable installer.
+**Verified: v0.2.0 candidate on macOS (Apple Silicon); previous v0.1.0 on macOS (Apple Silicon) and Windows 10 x64 (Boot Camp). The new features on Windows and Linux remain unverified.** On September 26, 2026, the Windows PowerShell setup below was exercised with Python 3.13.15, including installation, GUI launch, major split/Bundle operations, restoration, and the automated test suite. Windows 11, Windows ARM64, x64-on-ARM emulation, and Linux remain unverified. The application is distributed as Python source, not as a double-clickable installer.
 
 For the first run, clone this repository, create a virtual environment, install the application and its dependencies, then open the GUI. Select the instructions for your OS.
 
@@ -79,11 +79,19 @@ Installing `requirements.txt` alone installs the listed dependencies (including 
 
 After the editable installation, install the test dependency with `python3 -m pip install 'pytest>=8,<9'`, then run `python3 -m pytest`. GUI verification requires a graphical desktop environment.
 
+### v0.2.0 candidate validation (December 7, 2026)
+
+A fresh clone of public candidate commit `4f3211811f27aa00924adb9d67793d74a04d6253` was installed in a separate virtual environment. Python 3.10 (ARM64; patch version not recorded), PyMuPDF 1.28.2, Pillow 12.3.0, PySide6 6.12.1 and pytest 8.4.2 produced **137 passed, 5 warnings in 6.77s** with `python -m pytest -q`. The warnings were SWIG-related deprecations. GUI launch, opening a PDF, four-region splitting, and the presence of the OCR rotation selector were observed. The fitz deprecation warning and a macOS input-method message did not prevent GUI display.
+
+This record is based on the user's terminal output and screenshot. A complete external-OCR round trip with rotation and restoration in this new public environment, the bundle-update confirmation, perspective image export and native trackpad gestures have not yet been manually verified in this environment. Windows validation of the new features is also pending. The source-document screenshot is not distributed. The GUI title and package version constant were corrected after the test; these changes require a separate recheck.
+
+### Previous v0.1.0 validation (September 2026)
+
 On September 22, 2026, the public edition was installed in a fresh macOS (Apple Silicon) virtual environment using Python 3.10.4, PyMuPDF 1.28.2, PySide6 6.11.2, Pillow 12.3.0, and pytest 8.4.2. **All 99 automated tests passed (five deprecation warnings)**, and the GUI launched. The central preview's ⌘A region selection was checked interactively in the development edition. An external-OCR split/restore workflow was also exercised in the public edition.
 
 **Windows field validation (September 26, 2026):** On Windows 10 Home 64-bit under Boot Camp, using Python 3.13.15 and Git 2.55.0.windows.3, a fresh virtual environment was created from the README PowerShell instructions and populated with PyMuPDF 1.28.2, PySide6 6.11.2, and Pillow 12.3.0. The GUI launched successfully. PDF opening, manual split, auto split, `Export for OCR…`, `Open OCR Bundle…`, and `Restore OCR Results…` were exercised interactively. **All 99 automated tests passed in 4.23 seconds.** This Windows check did not include a full Windows-side external-OCR round trip in which newly generated searchable text was then verified for search/copy retention after restoration.
 
-**External-OCR field check (same date; one document):** A four-page, vertically typeset, scanned 1983 periodical was split after adjusting region output order, processed with external OCR, and restored to four pages. The supplied restored PDF retains page images and extractable text. In particular, an article on page 3 now starts with its title and introduction instead of its later section as in an earlier run. The OCR engine and version were not recorded. This is **not** a byte-by-byte or text-position comparison of the original, split, OCR-output, and restored PDFs; boundary-character loss, exact search-hit placement, quantitative recognition accuracy, and interoperability across engines/documents remain unverified. The source publication and OCR text are not distributed with this repository. The external-OCR field check above was performed on macOS; the later Windows validation covered the application workflow and automated tests, but not a Windows-side external-OCR text-retention round trip.
+**External-OCR field check (September 22, 2026; one document):** A four-page, vertically typeset, scanned 1983 periodical was split after adjusting region output order, processed with external OCR, and restored to four pages. The supplied restored PDF retains page images and extractable text. In particular, an article on page 3 now starts with its title and introduction instead of its later section as in an earlier run. The OCR engine and version were not recorded. This is **not** a byte-by-byte or text-position comparison of the original, split, OCR-output, and restored PDFs; boundary-character loss, exact search-hit placement, quantitative recognition accuracy, and interoperability across engines/documents remain unverified. The source publication and OCR text are not distributed with this repository. The external-OCR field check above was performed on macOS; the later Windows validation covered the application workflow and automated tests, but not a Windows-side external-OCR text-retention round trip.
 
 ## Working with pages
 
